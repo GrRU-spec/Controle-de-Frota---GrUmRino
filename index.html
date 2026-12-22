@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#102720" />
+    <title>Controle de frota</title>
+    <link rel="stylesheet" href="/src/styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar">
+        <a class="brand" href="#dashboard"><span class="brand-mark">▣</span><span><b>Frota</b><small>Controle de veículos</small></span></a>
+        <nav id="navigation" aria-label="Navegação principal"></nav>
+        <div class="shared"><span>▣</span><div><b>Base compartilhada</b><small>Consulta e edição</small></div></div>
+      </aside>
+      <main id="app" class="main"></main>
+    </div>
+    <dialog id="dialog" class="dialog"></dialog>
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
