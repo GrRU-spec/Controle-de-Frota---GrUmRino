@@ -21,7 +21,7 @@
     <script type="module">
       import('./src/main.js').catch((error) => {
         const app = document.querySelector('#app');
-        app.innerHTML = '<section class="card"><h1>Não foi possível abrir o painel</h1><p>Recarregue a página. Se o problema continuar, envie esta mensagem: ' + String(error?.message || error) + '</p></section>';
+        app.innerHTML = '<section class="card"><h1>Não foi possível abrir o painel</h1><p>Recarregue a página. Se o problema continuar, envie esta mensagem: ' + String(error?.message || error) + '</p><pre>' + String(error?.stack || '') + '</pre></section>';
         console.error(error);
       });
     </script>
