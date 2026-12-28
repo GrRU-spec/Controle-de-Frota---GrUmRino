@@ -57,8 +57,8 @@ export function filterExpenses(expenses, category = 'Todas as categorias') {
   return category === 'Todas as categorias' ? expenses : expenses.filter(expense => expense.category === category);
 }
 
-export function expenseTotals(expenses) {
-  return Object.fromEntries(EXPENSE_CATEGORIES.map(category => [category,
+export function expenseTotals(expenses, categories = EXPENSE_CATEGORIES) {
+  return Object.fromEntries(categories.map(category => [category,
     expenses.filter(item => item.category === category).reduce((sum, item) => sum + Number(item.amount || 0), 0),
   ]));
 }
