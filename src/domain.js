@@ -63,13 +63,13 @@ export function expenseTotals(expenses, categories = EXPENSE_CATEGORIES) {
   ]));
 }
 
-export function completeOrder(order, { services = [], payment = null, date, km, supplierId }) {
+export function completeOrder(order, { services = [], payment = null, date, km, supplierId, type = '' }) {
   if (!order?.id) throw new Error('Ordem de serviço inválida.');
   if (!services.length) throw new Error('Adicione ao menos um serviço realizado.');
   const paymentId = payment ? crypto.randomUUID() : null;
   const records = services.map(service => ({
     id: crypto.randomUUID(), orderId: order.id, vehicleId: order.vehicleId,
-    date, km: km ?? null, supplierId: supplierId ?? order.supplierId ?? null,
+    date, km: km ?? null, supplierId: supplierId ?? order.supplierId ?? null, type,
     service: service.name.trim(), category: service.category,
     cost: Number(service.cost || 0), paymentId,
   }));
