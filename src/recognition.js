@@ -106,10 +106,13 @@ export async function readVehicleDocument(file, onProgress = () => {}) {
       const content = await page.getTextContent();
       text += `${content.items.map(item => item.str).join(' ')}\n`;
     }
-    if (!Object.keys(parseVehicleDocument(text)).length) {
+    const textFields = parseVehicleDocument(text);
+    if (Object.keys(textFields).length < 3) {
       const pageLimit = Math.min(pdf.numPages, 2);
       const worker = await getOcrWorker(onProgress);
       let ocrText = '';
+      let bestText = text;
+      let bestCount = Object.keys(textFields).length;
       for (let pageNumber = 1; pageNumber <= pageLimit; pageNumber++) {
         onProgress('Leitura rápida da página ' + pageNumber + ' de ' + pageLimit + '…');
         const page = await pdf.getPage(pageNumber);
@@ -119,9 +122,11 @@ export async function readVehicleDocument(file, onProgress = () => {}) {
         canvas.height = Math.ceil(viewport.height);
         await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
         ocrText += (await recognizeImage(canvas, worker, onProgress)) + '\n';
-        text = ocrText;
-        if (Object.keys(parseVehicleDocument(text)).length >= 2) break;
+        const ocrCount = Object.keys(parseVehicleDocument(ocrText)).length;
+        if (ocrCount > bestCount) { bestText = ocrText; bestCount = ocrCount; }
+        if (bestCount >= 3) break;
       }
+      text = bestText;
     }
   } else {
     onProgress('Preparando leitura da foto…');
