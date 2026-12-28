@@ -50,16 +50,16 @@ function normalize(text) {
 }
 
 function fieldValue(lines, labelPattern) {
-  const nextLabel = /\\s+(?=(?:RENAVAM|PLACA|ANO(?:\\s|\\/)|COR|MARCA(?:\\s|\\/)|MODELO(?:\\s|\\/)|ESPECIE|CATEGORIA|PROPRIETARIO|NOME(?:\\s|\\/)|CHASSI|MOTOR|COMBUSTIVEL|UF)\\b)/i;
+  const nextLabel = /\s+(?=(?:RENAVAM|PLACA|ANO(?:\s|\/)|COR|MARCA(?:\s|\/)|MODELO(?:\s|\/)|ESPECIE|CATEGORIA|PROPRIETARIO|NOME(?:\s|\/)|CHASSI|MOTOR|COMBUSTIVEL|UF)\b)/i;
   for (let i = 0; i < lines.length; i++) {
     const line = normalize(lines[i]);
     const match = line.match(labelPattern);
     if (!match) continue;
-    const rest = line.slice(match.index + match[0].length).replace(/^[\\s:;|./-]+/, '').trim().split(nextLabel)[0].trim();
-    if (rest && !/^(RENAVAM|PLACA|ANO|COR|MARCA|ESPECIE|CATEGORIA|PROPRIETARIO|NOME|CHASSI|MOTOR)\\b/.test(rest)) return rest;
+    const rest = line.slice(match.index + match[0].length).replace(/^[\s:;|./-]+/, '').trim().split(nextLabel)[0].trim();
+    if (rest && !/^(RENAVAM|PLACA|ANO|COR|MARCA|ESPECIE|CATEGORIA|PROPRIETARIO|NOME|CHASSI|MOTOR)\b/.test(rest)) return rest;
     for (let j = i + 1; j < Math.min(i + 4, lines.length); j++) {
-      const next = normalize(lines[j]).replace(/^[\\s:;|./-]+/, '').trim();
-      if (next && !/^(RENAVAM|PLACA|ANO|COR|MARCA|ESPECIE|CATEGORIA|PROPRIETARIO|NOME|CHASSI|MOTOR)\\b/.test(next)) return next.split(nextLabel)[0].trim();
+      const next = normalize(lines[j]).replace(/^[\s:;|./-]+/, '').trim();
+      if (next && !/^(RENAVAM|PLACA|ANO|COR|MARCA|ESPECIE|CATEGORIA|PROPRIETARIO|NOME|CHASSI|MOTOR)\b/.test(next)) return next.split(nextLabel)[0].trim();
     }
   }
   return '';
