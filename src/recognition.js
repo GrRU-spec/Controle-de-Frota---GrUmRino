@@ -1,0 +1,123 @@
+const PDFJS_URL = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.min.mjs';
+const PDFJS_WORKER_URL = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.worker.min.mjs';
+const TESSERACT_URL = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+
+let pdfjsPromise;
+let tesseractPromise;
+
+function loadTesseract() {
+  if (window.Tesseract) return Promise.resolve(window.Tesseract);
+  if (!tesseractPromise) tesseractPromise = new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = TESSERACT_URL;
+    script.onload = () => window.Tesseract ? resolve(window.Tesseract) : reject(new Error('Não foi possível iniciar o OCR.'));
+    script.onerror = () => reject(new Error('Não foi possível carregar o OCR. Verifique a conexão e tente de novo.'));
+    document.head.append(script);
+  });
+  return tesseractPromise;
+}
+
+function loadPdfJs() {
+  if (!pdfjsPromise) pdfjsPromise = import(PDFJS_URL).then(pdfjs => {
+    pdfjs.GlobalWorkerOptions.workerSrc = PDFJS_WORKER_URL;
+    return pdfjs;
+  });
+  return pdfjsPromise;
+}
+
+async function recognizeImage(image, worker, onProgress) {
+  const result = await worker.recognize(image, {}, ({ status, progress }) => {
+    if (status === 'recognizing text') onProgress(`Lendo documento: ${Math.round(progress * 100)}%`);
+  });
+  return result.data.text || '';
+}
+
+function normalize(text) {
+  return String(text || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
+}
+
+function fieldValue(lines, labelPattern) {
+  for (let i = 0; i < lines.length; i++) {
+    const line = normalize(lines[i]);
+    const match = line.match(labelPattern);
+    if (!match) continue;
+    const rest = line.slice(match.index + match[0].length).replace(/^[\s:;|./-]+/, '').trim();
+    if (rest && !/^(RENAVAM|PLACA|ANO|COR|MARCA|ESPECIE|CATEGORIA|PROPRIETARIO|NOME)\b/.test(rest)) return rest;
+    for (let j = i + 1; j < Math.min(i + 3, lines.length); j++) {
+      const next = normalize(lines[j]);
+      if (next && !/^(RENAVAM|PLACA|ANO|COR|MARCA|ESPECIE|CATEGORIA|PROPRIETARIO|NOME)\b/.test(next)) return next;
+    }
+  }
+  return '';
+}
+
+export function parseVehicleDocument(text) {
+  const normalized = normalize(text);
+  const lines = String(text || '').split(/[\r\n]+/).map(line => line.trim()).filter(Boolean);
+  const result = {};
+  const plate = normalized.match(/\b[A-Z]{3}[- ]?\d[A-Z0-9]\d{2}\b|\b[A-Z]{3}[- ]?\d{4}\b/);
+  if (plate) result.plate = plate[0].replace(/[- ]/g, '');
+
+  const model = fieldValue(lines, /^\s*(?:MARCA\s*\/?\s*MODELO(?:\s*\/?\s*VERSAO)?|MODELO)\b/);
+  if (model && model.length > 3) result.model = model;
+  const color = fieldValue(lines, /^\s*(?:COR\s+PREDOMINANTE|COR)\b/);
+  if (color && color.length < 35) result.color = color;
+  const description = fieldValue(lines, /^\s*(?:ESPECIE\s*\/?\s*TIPO|TIPO\s+DO\s+VEICULO)\b/);
+  if (description && description.length < 90) result.description = description;
+
+  const yearPair = normalized.match(/\b((?:19|20)\d{2})\s*[/ ]\s*((?:19|20)\d{2})\b/);
+  if (yearPair) {
+    result.manufactureYear = yearPair[1];
+    result.modelYear = yearPair[2];
+  } else {
+    const manufactureYear = fieldValue(lines, /ANO\s+DE?\s*FABRICACAO\b|FABRICACAO\b/).match(/\b(?:19|20)\d{2}\b/);
+    const modelYear = fieldValue(lines, /ANO\s+MODELO\b|MODELO\s+ANO\b/).match(/\b(?:19|20)\d{2}\b/);
+    if (manufactureYear) result.manufactureYear = manufactureYear[0];
+    if (modelYear) result.modelYear = modelYear[0];
+  }
+  if (/CAMINHAO|ONIBUS|MICROONIBUS|AUTOMOVEL|UTILITARIO|MOTOCICLETA|TRATOR/.test(normalized)) result.kind = 'Veículo';
+  const owner = fieldValue(lines, /NOME\s*\/?\s*PROPRIETARIO\b|PROPRIETARIO\b/);
+  if (owner && owner.length < 100) result.registration = owner;
+  return result;
+}
+
+export async function readVehicleDocument(file, onProgress = () => {}) {
+  const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+  let text = '';
+  if (isPdf) {
+    onProgress('Lendo texto do PDF…');
+    const pdfjs = await loadPdfJs();
+    const pdf = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+    for (let pageNumber = 1; pageNumber <= Math.min(pdf.numPages, 5); pageNumber++) {
+      const page = await pdf.getPage(pageNumber);
+      const content = await page.getTextContent();
+      text += `${content.items.map(item => item.str).join(' ')}\n`;
+    }
+    if (normalize(text).length < 40) {
+      const Tesseract = await loadTesseract();
+      const worker = await Tesseract.createWorker('por');
+      try {
+        text = '';
+        for (let pageNumber = 1; pageNumber <= Math.min(pdf.numPages, 3); pageNumber++) {
+          onProgress(`Preparando página ${pageNumber} de ${Math.min(pdf.numPages, 3)}…`);
+          const page = await pdf.getPage(pageNumber);
+          const viewport = page.getViewport({ scale: 2 });
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.ceil(viewport.width);
+          canvas.height = Math.ceil(viewport.height);
+          await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
+          text += `${await recognizeImage(canvas, worker, onProgress)}\n`;
+        }
+      } finally { await worker.terminate(); }
+    }
+  } else {
+    onProgress('Preparando leitura da foto…');
+    const Tesseract = await loadTesseract();
+    const worker = await Tesseract.createWorker('por');
+    try { text = await recognizeImage(file, worker, onProgress); }
+    finally { await worker.terminate(); }
+  }
+  const fields = parseVehicleDocument(text);
+  if (!Object.keys(fields).length) throw new Error('Não consegui identificar os campos. Tente um PDF com texto selecionável ou uma foto nítida, reta e bem iluminada.');
+  return fields;
+}
