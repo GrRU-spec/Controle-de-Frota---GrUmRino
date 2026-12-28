@@ -93,21 +93,23 @@ export async function readVehicleDocument(file, onProgress = () => {}) {
       const content = await page.getTextContent();
       text += `${content.items.map(item => item.str).join(' ')}\n`;
     }
-    if (normalize(text).length < 40) {
+    if (!Object.keys(parseVehicleDocument(text)).length) {
+      onProgress('O PDF não trouxe os campos como texto. Tentando leitura por imagem…');
       const Tesseract = await loadTesseract();
       const worker = await Tesseract.createWorker('por');
       try {
-        text = '';
+        let ocrText = '';
         for (let pageNumber = 1; pageNumber <= Math.min(pdf.numPages, 3); pageNumber++) {
-          onProgress(`Preparando página ${pageNumber} de ${Math.min(pdf.numPages, 3)}…`);
+          onProgress(`Lendo imagem da página ${pageNumber} de ${Math.min(pdf.numPages, 3)}…`);
           const page = await pdf.getPage(pageNumber);
-          const viewport = page.getViewport({ scale: 2 });
+          const viewport = page.getViewport({ scale: 2.5 });
           const canvas = document.createElement('canvas');
           canvas.width = Math.ceil(viewport.width);
           canvas.height = Math.ceil(viewport.height);
           await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
-          text += `${await recognizeImage(canvas, worker, onProgress)}\n`;
+          ocrText += `${await recognizeImage(canvas, worker, onProgress)}\n`;
         }
+        if (Object.keys(parseVehicleDocument(ocrText)).length) text = ocrText;
       } finally { await worker.terminate(); }
     }
   } else {
