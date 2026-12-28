@@ -4,6 +4,7 @@ const TESSERACT_URL = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tess
 
 let pdfjsPromise;
 let tesseractPromise;
+let ocrWorkerPromise;
 
 function loadTesseract() {
   if (window.Tesseract) return Promise.resolve(window.Tesseract);
@@ -23,6 +24,18 @@ function loadPdfJs() {
     return pdfjs;
   });
   return pdfjsPromise;
+}
+
+async function getOcrWorker(onProgress) {
+  const Tesseract = await loadTesseract();
+  if (!ocrWorkerPromise) {
+    onProgress('Carregando OCR rápido…');
+    ocrWorkerPromise = Tesseract.createWorker('por', 1, {
+      langPath: 'https://tessdata.projectnaptha.com/4.0.0_fast',
+      gzip: false,
+    }).catch(error => { ocrWorkerPromise = null; throw error; });
+  }
+  return ocrWorkerPromise;
 }
 
 async function recognizeImage(image, worker, onProgress) {
@@ -94,30 +107,37 @@ export async function readVehicleDocument(file, onProgress = () => {}) {
       text += `${content.items.map(item => item.str).join(' ')}\n`;
     }
     if (!Object.keys(parseVehicleDocument(text)).length) {
-      onProgress('O PDF não trouxe os campos como texto. Tentando leitura por imagem…');
-      const Tesseract = await loadTesseract();
-      const worker = await Tesseract.createWorker('por');
-      try {
-        let ocrText = '';
-        for (let pageNumber = 1; pageNumber <= Math.min(pdf.numPages, 3); pageNumber++) {
-          onProgress(`Lendo imagem da página ${pageNumber} de ${Math.min(pdf.numPages, 3)}…`);
-          const page = await pdf.getPage(pageNumber);
-          const viewport = page.getViewport({ scale: 2.5 });
-          const canvas = document.createElement('canvas');
-          canvas.width = Math.ceil(viewport.width);
-          canvas.height = Math.ceil(viewport.height);
-          await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
-          ocrText += `${await recognizeImage(canvas, worker, onProgress)}\n`;
-        }
-        if (Object.keys(parseVehicleDocument(ocrText)).length) text = ocrText;
-      } finally { await worker.terminate(); }
+      const pageLimit = Math.min(pdf.numPages, 2);
+      const worker = await getOcrWorker(onProgress);
+      let ocrText = '';
+      for (let pageNumber = 1; pageNumber <= pageLimit; pageNumber++) {
+        onProgress('Leitura rápida da página ' + pageNumber + ' de ' + pageLimit + '…');
+        const page = await pdf.getPage(pageNumber);
+        const viewport = page.getViewport({ scale: 1.65 });
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.ceil(viewport.width);
+        canvas.height = Math.ceil(viewport.height);
+        await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
+        ocrText += (await recognizeImage(canvas, worker, onProgress)) + '\n';
+        text = ocrText;
+        if (Object.keys(parseVehicleDocument(text)).length >= 2) break;
+      }
     }
   } else {
     onProgress('Preparando leitura da foto…');
-    const Tesseract = await loadTesseract();
-    const worker = await Tesseract.createWorker('por');
-    try { text = await recognizeImage(file, worker, onProgress); }
-    finally { await worker.terminate(); }
+    const worker = await getOcrWorker(onProgress);
+    let image = file;
+    if (window.createImageBitmap) {
+      const bitmap = await createImageBitmap(file);
+      const scale = Math.min(1, 1800 / Math.max(bitmap.width, bitmap.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      bitmap.close();
+      image = canvas;
+    }
+    text = await recognizeImage(image, worker, onProgress);
   }
   const fields = parseVehicleDocument(text);
   if (!Object.keys(fields).length) throw new Error('O arquivo foi lido, mas não consegui reconhecer os campos do veículo. Tente uma foto mais nítida, reta e aproximada do documento.');
