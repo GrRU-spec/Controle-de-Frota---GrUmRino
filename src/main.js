@@ -76,7 +76,7 @@ function modal(title, subtitle, content) {
 }
 function openVehicle(editId) {
   const v = state.vehicles.find(item => item.id === editId) || {};
-  modal(editId ? 'Editar veículo' : 'Adicionar veículo', 'Envie um documento para preencher os campos reconhecidos automaticamente. Confira os dados e informe o setor.', `<input type="hidden" name="id" value="${esc(v.id || '')}"><div class="form-grid"><label>Marca e modelo<input name="model" required value="${esc(v.model)}"></label><label>Placa<input name="plate" value="${esc(v.plate)}"></label><label>Tipo<select name="kind"><option ${v.kind !== 'Maquinário' ? 'selected' : ''}>Veículo</option><option ${v.kind === 'Maquinário' ? 'selected' : ''}>Maquinário</option></select></label><label>Patrimônio<input name="assetCode" value="${esc(v.assetCode)}"></label><label>Descrição<input name="description" value="${esc(v.description)}"></label><label>Cor<input name="color" value="${esc(v.color)}"></label><label>Ano de fabricação<input name="manufactureYear" type="number" value="${esc(v.manufactureYear)}"></label><label>Ano modelo<input name="modelYear" type="number" value="${esc(v.modelYear)}"></label><label>Quilometragem atual<input name="currentKm" type="number" value="${esc(v.currentKm)}"></label><label>Titular do registro<input name="registration" required list="owners" value="${esc(v.registration)}"><datalist id="owners"><option>Granja UM</option><option>Diego</option><option>João</option><option>Giovanni</option><option>Talita</option><option>Outros</option></datalist></label><label>Setor<input name="sector" value="${esc(v.sector)}"></label><label class="wide">Documento (PDF ou foto)<input name="file" type="file" accept=".pdf,image/*" data-action="vehicle-document"><small class="helper" data-role="document-status">O arquivo é lido no navegador; revise os campos antes de salvar.</small></label></div>`);
+  modal(editId ? 'Editar veículo' : 'Adicionar veículo', 'Envie um documento para preencher os campos reconhecidos automaticamente. Confira os dados e informe o setor.', `<input type="hidden" name="id" value="${esc(v.id || '')}"><div class="form-grid"><label>Marca e modelo<input name="model" required value="${esc(v.model)}"></label><label>Placa<input name="plate" value="${esc(v.plate)}"></label><label>Tipo<select name="kind"><option ${v.kind !== 'Maquinário' ? 'selected' : ''}>Veículo</option><option ${v.kind === 'Maquinário' ? 'selected' : ''}>Maquinário</option></select></label><label>Patrimônio<input name="assetCode" value="${esc(v.assetCode)}"></label><label>Descrição<input name="description" value="${esc(v.description)}"></label><label>Cor<input name="color" value="${esc(v.color)}"></label><label>Ano de fabricação<input name="manufactureYear" type="number" value="${esc(v.manufactureYear)}"></label><label>Ano modelo<input name="modelYear" type="number" value="${esc(v.modelYear)}"></label><label>Quilometragem atual<input name="currentKm" type="number" value="${esc(v.currentKm)}"></label><label>Titular do registro<input name="registration" required list="owners" value="${esc(v.registration)}"><datalist id="owners"><option>Granja UM</option><option>Diego</option><option>João</option><option>Giovanni</option><option>Talita</option><option>Outros</option></datalist></label><label>Setor<input name="sector" value="${esc(v.sector)}"></label><label class="wide">Documento (PDF ou foto)<input name="file" type="file" accept=".pdf,image/*" data-action="vehicle-document"><small class="helper" data-role="document-status">O arquivo é lido no navegador; revise os campos antes de salvar.</small></label></div>`); dialog.querySelector('#modal-form').dataset.kind = 'vehicle';
 }
 function openPlan() { modal('Adicionar plano preventivo', 'Use os intervalos do manual do veículo. Quando os dois forem preenchidos, vale o primeiro a vencer.', `<div class="form-grid"><label>Veículo ou maquinário<select name="vehicleId" required>${vehicleOptions()}</select></label><label>Serviço de manutenção<select name="service" required><option value="">Selecione</option>${state.services.map(s => `<option>${esc(s)}</option>`).join('')}</select></label><label>A cada (km)<input name="everyKm" type="number"></label><label>A cada (meses)<input name="everyMonths" type="number"></label><label>Data de referência inicial<input name="lastDate" type="date"></label><label>Km de referência inicial<input name="lastKm" type="number"></label></div>`); }
 function openOrder() { const code = `OS-${String(state.orders.length + 1).padStart(6, '0')}`; modal('Abrir ordem de serviço', `Registre o pedido quando chegar. Vincule serviços à medida que forem realizados. · ${code}`, `<input type="hidden" name="code" value="${code}"><div class="form-grid"><label>Assunto (opcional)<input name="title"></label><label>Data de abertura<input name="date" type="date" value="${today()}" required></label><label>Veículo ou maquinário<select name="vehicleId" required>${vehicleOptions()}</select></label><label>Fornecedor ou prestador<select name="supplierId">${supplierOptions()}</select></label><label>Prazo previsto<input name="deadline" type="date"></label><label class="wide">O que precisa ser feito<textarea name="description" rows="3" required></textarea></label><label class="wide">PDF ou foto da ordem<input name="file" type="file" accept=".pdf,image/*"></label></div>`); }
@@ -190,6 +190,7 @@ document.addEventListener('submit', async event => {
   }
   if (form.id !== 'modal-form') return;
   event.preventDefault();
+  if (form.dataset.kind === 'vehicle' && form.dataset.documentReading === 'true') { notify('Aguarde a leitura do documento terminar.'); return; }
   const submitter = event.submitter;
   const title = dialog.querySelector('h2')?.textContent || '';
   if (!form.dataset.kind) form.dataset.kind = ({ 'Adicionar veículo': 'vehicle', 'Editar veículo': 'vehicle', 'Adicionar plano preventivo': 'plan', 'Abrir ordem de serviço': 'order', 'Lançar despesa': 'expense', 'Cadastrar fornecedor': 'supplier', 'Editar fornecedor': 'supplier', 'Cadastrar serviço': 'service' })[title] || (title.startsWith('Registrar execução') ? 'complete-order' : title === 'Registrar manutenção' ? 'maintenance' : '');
@@ -210,6 +211,8 @@ document.addEventListener('change', async event => {
     const status = form.querySelector('[data-role="document-status"]');
     const file = event.target.files[0];
     if (file.size > 10 * 1024 * 1024) { status.textContent = 'O arquivo deve ter até 10 MB.'; return; }
+    form.dataset.documentReading = 'true';
+    status.setAttribute('aria-live', 'polite');
     status.textContent = 'Iniciando leitura…';
     try {
       const fields = await readVehicleDocument(file, message => { status.textContent = message; });
@@ -217,8 +220,10 @@ document.addEventListener('change', async event => {
         const input = form.elements.namedItem(name);
         if (input && value) input.value = value;
       }
-      status.textContent = `Reconheci ${Object.keys(fields).length} campo(s). Confira tudo; o setor deve ser informado manualmente.`;
+      form.dataset.documentReading = 'false';
+      status.textContent = `Leitura concluída: ${Object.keys(fields).length} campo(s) preenchido(s). Confira os dados; informe o setor manualmente.`;
     } catch (error) {
+      form.dataset.documentReading = 'false';
       status.textContent = error.message || 'Não consegui ler o documento. Preencha os dados manualmente e mantenha o anexo.';
     }
   }
