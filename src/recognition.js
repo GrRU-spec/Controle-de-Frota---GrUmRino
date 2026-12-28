@@ -37,20 +37,20 @@ function normalize(text) {
 }
 
 function fieldValue(lines, labelPattern) {
+  const nextLabel = /\\s+(?=(?:RENAVAM|PLACA|ANO(?:\\s|\\/)|COR|MARCA(?:\\s|\\/)|MODELO(?:\\s|\\/)|ESPECIE|CATEGORIA|PROPRIETARIO|NOME(?:\\s|\\/)|CHASSI|MOTOR|COMBUSTIVEL|UF)\\b)/i;
   for (let i = 0; i < lines.length; i++) {
     const line = normalize(lines[i]);
     const match = line.match(labelPattern);
     if (!match) continue;
-    const rest = line.slice(match.index + match[0].length).replace(/^[\s:;|./-]+/, '').trim();
-    if (rest && !/^(RENAVAM|PLACA|ANO|COR|MARCA|ESPECIE|CATEGORIA|PROPRIETARIO|NOME)\b/.test(rest)) return rest;
-    for (let j = i + 1; j < Math.min(i + 3, lines.length); j++) {
-      const next = normalize(lines[j]);
-      if (next && !/^(RENAVAM|PLACA|ANO|COR|MARCA|ESPECIE|CATEGORIA|PROPRIETARIO|NOME)\b/.test(next)) return next;
+    const rest = line.slice(match.index + match[0].length).replace(/^[\\s:;|./-]+/, '').trim().split(nextLabel)[0].trim();
+    if (rest && !/^(RENAVAM|PLACA|ANO|COR|MARCA|ESPECIE|CATEGORIA|PROPRIETARIO|NOME|CHASSI|MOTOR)\\b/.test(rest)) return rest;
+    for (let j = i + 1; j < Math.min(i + 4, lines.length); j++) {
+      const next = normalize(lines[j]).replace(/^[\\s:;|./-]+/, '').trim();
+      if (next && !/^(RENAVAM|PLACA|ANO|COR|MARCA|ESPECIE|CATEGORIA|PROPRIETARIO|NOME|CHASSI|MOTOR)\\b/.test(next)) return next.split(nextLabel)[0].trim();
     }
   }
   return '';
 }
-
 export function parseVehicleDocument(text) {
   const normalized = normalize(text);
   const lines = String(text || '').split(/[\r\n]+/).map(line => line.trim()).filter(Boolean);
@@ -120,6 +120,7 @@ export async function readVehicleDocument(file, onProgress = () => {}) {
     finally { await worker.terminate(); }
   }
   const fields = parseVehicleDocument(text);
-  if (!Object.keys(fields).length) throw new Error('Não consegui identificar os campos. Tente um PDF com texto selecionável ou uma foto nítida, reta e bem iluminada.');
+  if (!Object.keys(fields).length) throw new Error('O arquivo foi lido, mas não consegui reconhecer os campos do veículo. Tente uma foto mais nítida, reta e aproximada do documento.');
+  onProgress(`Leitura concluída: ${Object.keys(fields).length} campo(s) encontrado(s).`);
   return fields;
 }
