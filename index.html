@@ -18,6 +18,12 @@
     </div>
     <dialog id="dialog" class="dialog"></dialog>
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
-    <script type="module" src="./src/main.js"></script>
+    <script type="module">
+      import('./src/main.js').catch((error) => {
+        const app = document.querySelector('#app');
+        app.innerHTML = '<section class="card"><h1>Não foi possível abrir o painel</h1><p>Recarregue a página. Se o problema continuar, envie esta mensagem: ' + String(error?.message || error) + '</p></section>';
+        console.error(error);
+      });
+    </script>
   </body>
 </html>
